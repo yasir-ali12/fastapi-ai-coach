@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yasir's AI Engineering Coach</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-6">
+  <div class="max-w-3xl mx-auto space-y-6">
+    <header class="border-b border-slate-800 pb-4">
+      <h1 class="text-2xl font-bold text-emerald-400">AI Engineering Coach</h1>
+      <p class="text-sm text-slate-400">Frontend (HTML/JS) -> FastAPI Backend -> Groq AI + SQLite DB</p>
+    </header>
+
+    <!-- Sawal Bhejne Wala Form -->
+    <form id="askForm" class="flex gap-3">
+      <input
+        id="topicInput"
+        type="text"
+        required
+        minlength="3"
+        placeholder="Ask anything (e.g. What is Docker in simple words?)"
+        class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 focus:outline-none focus:border-emerald-400"
+      />
+      <button
+        id="submitBtn"
+        type="submit"
+        class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold px-5 py-2.5 rounded-lg transition"
+      >
+        Ask AI
+      </button>
+    </form>
+
+    <div id="statusMsg" class="text-sm text-amber-400 hidden">
+      Thinking... calling FastAPI -> Groq -> SQLite...
+    </div>
+
+    <!-- Database History -->
+    <section class="space-y-3">
+      <h2 class="text-lg font-semibold text-slate-300">Saved History (from Database)</h2>
+      <div id="historyList" class="space-y-4"></div>
+    </section>
+  </div>
+
+  <script>
+    const API_URL = "http://127.0.0.1:8000";
+    const askForm = document.getElementById("askForm");
+    const topicInput = document.getElementById("topicInput");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusMsg = document.getElementById("statusMsg");
+    const historyList = document.getElementById("historyList");
+
+    // 1. Page khulte hi Database se history mangwana (GET /history)
+    async function loadHistory() {
+      const res = await fetch(`${API_URL}/history`);
+      const logs = await res.json();
+      historyList.innerHTML = "";
+
+      if (logs.length === 0) {
+        historyList.innerHTML = `<p class="text-slate-500 text-sm">No history yet. Ask your first question above!</p>`;
+        return;
+      }
+
+      logs.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2";
+
+        const topRow = document.createElement("div");
+        topRow.className = "flex justify-between items-start gap-4";
+
+        const q = document.createElement("h3");
+        q.className = "font-semibold text-emerald-300";
+        q.textContent = `#${item.id}: ${item.question}`;
+
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "Delete";
+        delBtn.className = "text-xs text-rose-400 hover:text-rose-300 border border-rose-800 px-2 py-1 rounded";
+        delBtn.onclick = () => deleteItem(item.id);
+
+        topRow.appendChild(q);
+        topRow.appendChild(delBtn);
+
+        const ans = document.createElement("pre");
+        ans.className = "text-sm text-slate-300 whitespace-pre-wrap font-sans";
+        ans.textContent = item.ai_reply;
+
+        card.appendChild(topRow);
+        card.appendChild(ans);
+        historyList.appendChild(card);
+      });
+    }
+
+    // 2. Ask AI dabane par Backend ko request bhejna (POST /ai-coach)
+    askForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const topic = topicInput.value.trim();
+      if (!topic) return;
+
+      submitBtn.disabled = true;
+      statusMsg.classList.remove("hidden");
+
+      try {
+        const res = await fetch(`${API_URL}/ai-coach`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topic }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          alert("Error: " + (err.detail || "Something went wrong"));
+        } else {
+          topicInput.value = "";
+          await loadHistory();
+        }
+      } catch (err) {
+        alert("Backend se connect nahi ho saka! Check karo FastAPI terminal mein chal raha hai ya nahi.");
+      } finally {
+        submitBtn.disabled = false;
+        statusMsg.classList.add("hidden");
+      }
+    });
+
+    // 3. Delete button (DELETE /history/{id})
+    async function deleteItem(id) {
+      await fetch(`${API_URL}/history/${id}`, { method: "DELETE" });
+      await loadHistory();
+    }
+
+    loadHistory();
+  </script>
+</body>
+</html>
